@@ -1,4 +1,4 @@
-# 💬 Sentiment Analyzer
+# 💬 Reflectly
 
 A **mood diary for iOS that reads how you feel from what you write**, built with **SwiftUI**, **SwiftData**, **Swift Charts** and Apple's **Natural Language** framework.
 Write a few lines about your day: the app reads their tone on the device, highlights the words that lift you up or weigh you down, and over weeks shows how your mood moves. No text ever leaves the iPhone.
@@ -80,8 +80,8 @@ Found during the research: the blend fixes cases the model alone gets wrong, suc
 ## 🚀 Installation
 
 ```bash
-git clone https://github.com/OGPhantom/SentimentAnalyzer.git
-open SentimentAnalyzer/SentimentAnalyzer.xcodeproj
+git clone https://github.com/OGPhantom/Reflectly.git
+open Reflectly/SentimentAnalyzer.xcodeproj
 ```
 
 Choose an iPhone simulator and press **Run**.
