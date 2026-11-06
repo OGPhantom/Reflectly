@@ -5,6 +5,7 @@
 //  Created by Никита Сторчай on 28.11.2025.
 //
 
+import SwiftData
 import SwiftUI
 
 @main
@@ -13,5 +14,6 @@ struct SentimentAnalyzerApp: App {
         WindowGroup {
             ContentView()
         }
+        .modelContainer(for: JournalEntry.self)
     }
 }
