@@ -80,6 +80,7 @@ struct OverallSentimentSectionView: View {
                             percentage: getPercentage(.negative)
                         )
                     }
+                    .frame(maxWidth: .infinity, alignment: .center)
                     .transition(
                         .asymmetric(
                             insertion: .opacity.combined(with: .move(edge: .top)),

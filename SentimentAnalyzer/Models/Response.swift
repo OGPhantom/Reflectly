@@ -32,14 +32,10 @@ struct Response: Identifiable  {
         "I feel completely burned out after this sprint.",
         "I got rejected from the role I was really excited about.",
         "My app crashes randomly and I can't reproduce the issue.",
-        "The UI still looks off no matter how much I tweak the layout.",
-        "I have a few meetings today, then might get back to coding.",
-        "The update went okay — a couple of warnings but nothing major.",
         "Planning to review PRs after lunch.",
         "Still need to figure out how to structure this feature.",
         "Reading up on Combine. Not sure I fully get it yet.",
         "I think the new framework could be useful, but it needs polish.",
-        "The docs were fine, but I wish there were more examples.",
         "I'm not sure how I feel about the redesign yet."
     ]
 }
