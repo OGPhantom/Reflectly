@@ -1,0 +1,92 @@
+//
+//  ReportExporter.swift
+//  SentimentAnalyzer
+//
+
+import SwiftUI
+
+/// Renders a sentiment report to a PDF or PNG file in the temporary directory.
+@MainActor
+enum ReportExporter {
+    enum Format {
+        case pdf, png
+
+        var fileExtension: String {
+            switch self {
+            case .pdf: "pdf"
+            case .png: "png"
+            }
+        }
+    }
+
+    enum ExportError: LocalizedError {
+        case renderingFailed
+
+        var errorDescription: String? { "The report could not be rendered." }
+    }
+
+    static func export(text: String, analysis: SentimentAnalysis, format: Format) throws -> URL {
+        let report = ReportView(text: text, analysis: analysis, date: .now)
+            .frame(width: 612)
+            .environment(\.colorScheme, .light)
+
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Sentiment Report.\(format.fileExtension)")
+        try? FileManager.default.removeItem(at: url)
+
+        let renderer = ImageRenderer(content: report)
+        renderer.proposedSize = ProposedViewSize(width: 612, height: nil)
+
+        switch format {
+        case .png:
+            renderer.scale = 2
+            guard let data = renderer.uiImage?.pngData() else { throw ExportError.renderingFailed }
+            try data.write(to: url)
+
+        case .pdf:
+            var rendered = false
+            renderer.render { size, draw in
+                var box = CGRect(origin: .zero, size: size)
+                guard let context = CGContext(url as CFURL, mediaBox: &box, nil) else { return }
+                context.beginPDFPage(nil)
+                draw(context)
+                context.endPDFPage()
+                context.closePDF()
+                rendered = true
+            }
+            guard rendered else { throw ExportError.renderingFailed }
+        }
+        return url
+    }
+}
+
+/// Printable layout of one analysed text.
+private struct ReportView: View {
+    let text: String
+    let analysis: SentimentAnalysis
+    let date: Date
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Sentiment Report")
+                    .font(.system(size: 28, weight: .bold))
+                Text(date.formatted(date: .long, time: .shortened))
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+            }
+
+            AnalysisCardView(analysis: analysis)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Analyzed text")
+                    .font(.system(size: 15, weight: .semibold))
+                Text(text)
+                    .font(.system(size: 13))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(40)
+        .background(Color.white)
+    }
+}
