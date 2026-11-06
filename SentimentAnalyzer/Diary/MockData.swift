@@ -3,7 +3,8 @@
 //  SentimentAnalyzer
 //
 //  Demo diary for screenshots and the simulator. Debug builds only: launch with
-//  `-SeedMockData YES` to replace the store with about six weeks of entries.
+//  `-SeedMockData YES` to replace the store with about six weeks of entries, and add
+//  `-SeedMockSkipToday YES` to leave today empty. `-ResetStore YES` starts empty.
 //
 
 #if DEBUG
@@ -13,6 +14,17 @@ import SwiftData
 enum MockData {
     static var isRequested: Bool {
         UserDefaults.standard.bool(forKey: "SeedMockData")
+    }
+
+    static var isResetRequested: Bool {
+        UserDefaults.standard.bool(forKey: "ResetStore")
+    }
+
+    /// Deletes every entry, for screenshots of a first launch.
+    @MainActor
+    static func reset(_ context: ModelContext) {
+        try? context.delete(model: JournalEntry.self)
+        try? context.save()
     }
 
     /// Entries for the last days, newest first; `nil` leaves a day empty.
@@ -67,6 +79,7 @@ enum MockData {
         let today = calendar.startOfDay(for: .now)
         for (offset, text) in texts.enumerated() {
             guard let text, let day = calendar.date(byAdding: .day, value: -offset, to: today) else { continue }
+            if offset == 0 && UserDefaults.standard.bool(forKey: "SeedMockSkipToday") { continue }
             let key = JournalEntry.dayKey(for: day, calendar: calendar)
             context.insert(JournalEntry(dayKey: key, text: text, score: scorer.score(text)))
         }

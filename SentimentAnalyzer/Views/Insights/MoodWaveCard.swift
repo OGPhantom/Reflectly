@@ -18,18 +18,18 @@ struct MoodWaveCard: View {
     /// The entry nearest to the finger, if any.
     private var selected: InsightsSummary.Day? {
         guard let rawSelection else { return nil }
-        return summary.entries.min {
+        return points.min {
             abs($0.date.timeIntervalSince(rawSelection)) < abs($1.date.timeIntervalSince(rawSelection))
         }
     }
 
     /// The entry the readout describes: the selected one, else the latest.
-    private var shown: InsightsSummary.Day? { selected ?? summary.entries.last }
+    private var shown: InsightsSummary.Day? { selected ?? points.last }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let shown {
-                Readout(day: shown)
+                Readout(day: shown, title: title(for: shown))
             }
             chart
                 .frame(height: 170)
@@ -53,7 +53,7 @@ struct MoodWaveCard: View {
                     .accessibilityHidden(true)
             }
 
-            ForEach(trend, id: \.date) { point in
+            ForEach(points) { point in
                 LineMark(x: .value("Day", point.date), y: .value("Score", point.score))
                     .interpolationMethod(.catmullRom)
                     .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
@@ -61,20 +61,19 @@ struct MoodWaveCard: View {
                     .accessibilityHidden(true)
             }
 
-            ForEach(summary.entries) { day in
+            ForEach(points) { day in
                 PointMark(x: .value("Day", day.date), y: .value("Score", day.score))
                     .symbol {
                         MoodDot(
                             mood: day.mood,
-                            isHighlighted: day.dayKey == shown?.dayKey,
-                            isCompact: summary.period == .month
+                            isHighlighted: day.dayKey == shown?.dayKey
                         )
                     }
-                    .accessibilityLabel(Text(Readout.dayName(day.date)))
+                    .accessibilityLabel(Text(title(for: day)))
                     .accessibilityValue(Text("\(day.mood.title), \(Readout.scoreText(day.score))"))
             }
         }
-        .chartXScale(domain: xDomain, range: .plotDimension(padding: 14))
+        .chartXScale(domain: xDomain, range: .plotDimension(padding: 8))
         .chartYScale(domain: -1...1, range: .plotDimension(padding: 12))
         .chartYAxis(.hidden)
         .chartXAxis {
@@ -91,23 +90,49 @@ struct MoodWaveCard: View {
         .chartXSelection(value: $rawSelection)
         .sensoryFeedback(.selection, trigger: selected?.dayKey)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .accessibilityChartDescriptor(MoodWaveDescriptor(summary: summary))
+        .accessibilityChartDescriptor(MoodWaveDescriptor(summary: summary, points: points))
     }
 
-    /// The line: each entry for a week; for a month a 7-entry moving average, so
-    /// the line shows the trend while the dots still show every day.
-    private var trend: [(date: Date, score: Double)] {
-        let entries = summary.entries
-        guard summary.period == .month else { return entries.map { ($0.date, $0.score) } }
-        return entries.indices.map { index in
-            let window = entries[max(0, index - 3)...min(entries.count - 1, index + 3)]
-            return (entries[index].date, window.map(\.score).reduce(0, +) / Double(window.count))
+    /// What the wave plots: every entry for a week; for a month one point per
+    /// 7-day block ending today, at the block's average, so the line and its dots agree.
+    private var points: [InsightsSummary.Day] {
+        guard summary.period == .month else { return summary.entries }
+        return weekBlocks.compactMap { block in
+            let entries = summary.entries.filter { block.days.contains($0.date) }
+            guard !entries.isEmpty, let middle = block.days.dropFirst(block.days.count / 2).first else { return nil }
+            let average = entries.map(\.score).reduce(0, +) / Double(entries.count)
+            return InsightsSummary.Day(dayKey: JournalEntry.dayKey(for: middle), date: middle, score: average)
         }
+    }
+
+    /// The month's days cut into 7-day blocks counted back from today, oldest first;
+    /// a leftover of fewer than 4 days joins the block after it.
+    private var weekBlocks: [(start: Date, days: [Date])] {
+        let days = summary.days
+        var blocks: [[Date]] = stride(from: days.count, to: 0, by: -7).map { end in
+            Array(days[max(0, end - 7)..<end])
+        }.reversed()
+        if blocks.count > 1, let first = blocks.first, first.count < 4 {
+            blocks.removeFirst()
+            blocks[0] = first + blocks[0]
+        }
+        return blocks.map { ($0.first ?? .now, $0) }
+    }
+
+    private func title(for point: InsightsSummary.Day) -> String {
+        guard summary.period == .month,
+              let block = weekBlocks.first(where: { $0.days.contains(point.date) }) else {
+            return Readout.dayName(point.date)
+        }
+        let start = block.start.formatted(.dateTime.day().month(.abbreviated))
+        let end = (block.days.last ?? block.start).formatted(.dateTime.day().month(.abbreviated))
+        return "\(start) – \(end)"
     }
 
     private var xDomain: ClosedRange<Date> {
         guard let first = summary.days.first, let last = summary.days.last else { return Date.now...Date.now }
-        return first...last
+        // Half a day of room on each side, so the first and last labels are not dropped.
+        return first.addingTimeInterval(-43_200)...last.addingTimeInterval(43_200)
     }
 
     /// Every day for a week; for a month every 7th (14th at accessibility sizes) day back from today.
@@ -116,15 +141,18 @@ struct MoodWaveCard: View {
         case .week:
             return summary.days
         case .month:
-            let step = dynamicTypeSize.isAccessibilitySize ? 14 : 7
-            return stride(from: summary.days.count - 1, through: 0, by: -step).map { summary.days[$0] }.reversed()
+            let step = dynamicTypeSize.isAccessibilitySize ? 2 : 1
+            return weekBlocks.enumerated().filter { $0.offset % step == 0 }.compactMap {
+                $0.element.days.dropFirst($0.element.days.count / 2).first
+            }
         }
     }
 
     private func axisLabel(for date: Date) -> String {
         switch summary.period {
         case .week: date.formatted(.dateTime.weekday(.narrow))
-        case .month: date.formatted(.dateTime.day().month(.abbreviated))
+        case .month:
+            (weekBlocks.first { $0.days.contains(date) }?.start ?? date).formatted(.dateTime.day().month(.abbreviated))
         }
     }
 }
@@ -136,10 +164,9 @@ struct MoodWaveCard: View {
 private struct MoodDot: View {
     let mood: Mood
     let isHighlighted: Bool
-    var isCompact = false
 
     var body: some View {
-        let size: CGFloat = isHighlighted ? 16 : (isCompact ? 8 : 13)
+        let size: CGFloat = isHighlighted ? 16 : 13
         ZStack {
             Circle()
                 .fill(isHighlighted ? DiaryTheme.ink : DiaryTheme.card)
@@ -154,6 +181,7 @@ private struct MoodDot: View {
 /// The day the wave is pointing at: date on the left, mood and score on the right.
 private struct Readout: View {
     let day: InsightsSummary.Day
+    let title: String
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -171,7 +199,7 @@ private struct Readout: View {
     }
 
     private var dayLabel: some View {
-        Text(Self.dayName(day.date))
+        Text(title)
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(DiaryTheme.ink)
     }
@@ -208,6 +236,7 @@ private struct Readout: View {
 /// Lets VoiceOver users explore the wave as an audio graph.
 private struct MoodWaveDescriptor: AXChartDescriptorRepresentable {
     let summary: InsightsSummary
+    let points: [InsightsSummary.Day]
 
     func makeChartDescriptor() -> AXChartDescriptor {
         let start = summary.days.first?.timeIntervalSince1970 ?? 0
@@ -229,7 +258,7 @@ private struct MoodWaveDescriptor: AXChartDescriptorRepresentable {
         let series = AXDataSeriesDescriptor(
             name: "Mood",
             isContinuous: true,
-            dataPoints: summary.entries.map {
+            dataPoints: points.map {
                 AXDataPoint(x: $0.date.timeIntervalSince1970, y: $0.score, label: $0.mood.title)
             }
         )

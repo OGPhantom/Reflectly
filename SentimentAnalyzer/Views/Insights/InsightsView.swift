@@ -120,44 +120,85 @@ private struct MoodMix: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 10))
-            : AnyLayout(HStackLayout(spacing: 10))
-
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 16) {
             Text("\(summary.writtenDays) of \(summary.totalDays) days written")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(DiaryTheme.ink)
                 .accessibilityAddTraits(.isHeader)
-            layout {
-                ForEach(Mood.allCases) { mood in
-                    MoodTile(mood: mood, count: summary.count(of: mood))
+
+            MixBar(summary: summary)
+
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(Mood.allCases) { mood in
+                        MoodCount(mood: mood, count: summary.count(of: mood), isCentered: false)
+                    }
+                }
+            } else {
+                HStack(spacing: 0) {
+                    ForEach(Mood.allCases) { mood in
+                        MoodCount(mood: mood, count: summary.count(of: mood), isCentered: true)
+                            .frame(maxWidth: .infinity)
+                        if mood != Mood.allCases.last {
+                            Rectangle()
+                                .fill(DiaryTheme.line)
+                                .frame(width: 1, height: 44)
+                        }
+                    }
                 }
             }
         }
+        .diaryCard()
     }
 }
 
-private struct MoodTile: View {
-    let mood: Mood
-    let count: Int
+/// One bar split by mood in proportion to the days; days without an entry stay empty.
+private struct MixBar: View {
+    let summary: InsightsSummary
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        GeometryReader { proxy in
+            let total = max(summary.totalDays, 1)
+            let gaps = CGFloat(Mood.allCases.count) * 3
+            let unit = max(proxy.size.width - gaps, 0) / CGFloat(total)
+            HStack(spacing: 3) {
+                ForEach(Mood.allCases) { mood in
+                    let count = summary.count(of: mood)
+                    if count > 0 {
+                        Capsule()
+                            .fill(mood.color)
+                            .frame(width: unit * CGFloat(count))
+                    }
+                }
+                Capsule()
+                    .fill(DiaryTheme.line)
+            }
+        }
+        .frame(height: 12)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct MoodCount: View {
+    let mood: Mood
+    let count: Int
+    let isCentered: Bool
+
+    var body: some View {
+        VStack(alignment: isCentered ? .center : .leading, spacing: 4) {
+            Text(verbatim: "\(count)")
+                .font(DiaryTheme.serif(.largeTitle, weight: .semibold))
+                .foregroundStyle(DiaryTheme.ink)
+                .monospacedDigit()
             HStack(spacing: 6) {
                 Circle()
                     .fill(mood.color)
-                    .frame(width: 12, height: 12)
+                    .frame(width: 10, height: 10)
                 Text(mood.title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(DiaryTheme.ink)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(DiaryTheme.inkSecondary)
             }
-            Text(verbatim: "\(count)")
-                .font(DiaryTheme.serif(.title, weight: .semibold))
-                .foregroundStyle(DiaryTheme.ink)
-                .monospacedDigit()
         }
-        .diaryCard(padding: 14)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("\(mood.title): ^[\(count) day](inflect: true)"))
     }

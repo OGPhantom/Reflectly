@@ -20,7 +20,9 @@ struct SentimentAnalyzerApp: App {
 
     init() {
         #if DEBUG
-        if MockData.isRequested {
+        if MockData.isResetRequested {
+            MockData.reset(container.mainContext)
+        } else if MockData.isRequested {
             MockData.seed(into: container.mainContext)
         }
         #endif
