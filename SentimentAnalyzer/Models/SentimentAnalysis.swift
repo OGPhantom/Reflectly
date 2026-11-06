@@ -27,7 +27,7 @@ struct SentimentAnalysis: Equatable {
         switch sentiment {
         case .positive: "Mostly Positive"
         case .negative: "Mostly Negative"
-        case .moderate, .mixed: "Mixed / Neutral"
+        case .neutral, .mixed: "Neutral"
         }
     }
 
@@ -35,7 +35,7 @@ struct SentimentAnalysis: Equatable {
         switch sentiment {
         case .positive: "The text indicates a generally positive emotional tone."
         case .negative: "The text contains signs of tension or negative emotions."
-        case .moderate, .mixed: "The text shows mixed or neutral emotional signals."
+        case .neutral, .mixed: "The text shows neutral or mixed emotional signals."
         }
     }
 }

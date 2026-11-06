@@ -4,6 +4,7 @@
 //
 //  Created by Никита Сторчай on 28.11.2025.
 //
+import SwiftData
 import SwiftUI
 
 struct ContentView: View {
@@ -30,4 +31,5 @@ struct ContentView: View {
 
 #Preview {
     ContentView()
+        .modelContainer(for: JournalEntry.self, inMemory: true)
 }

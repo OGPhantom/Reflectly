@@ -62,7 +62,7 @@ struct OverallSentimentSectionView: View {
                     .font(.system(.title2, design: .rounded).weight(.bold))
                     .monospacedDigit()
                     .foregroundStyle(.primary)
-                Text("responses")
+                Text(responses.count == 1 ? "response" : "responses")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -86,7 +86,7 @@ struct OverallSentimentSectionView: View {
     }
 
     private var pillItems: some View {
-        ForEach([Sentiment.positive, .moderate, .negative], id: \.self) { sentiment in
+        ForEach([Sentiment.positive, .neutral, .negative], id: \.self) { sentiment in
             SentimentPill(sentiment: sentiment, percentage: getPercentage(sentiment))
         }
     }

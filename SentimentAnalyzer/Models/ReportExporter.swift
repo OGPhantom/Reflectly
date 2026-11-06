@@ -62,9 +62,20 @@ enum ReportExporter {
 
 /// Printable layout of one analysed text.
 private struct ReportView: View {
+    /// Longer texts are cut so the report stays a readable page instead of a giant one.
+    static let maxTextLength = 3000
+
     let text: String
     let analysis: SentimentAnalysis
     let date: Date
+
+    private var isTruncated: Bool { text.count > Self.maxTextLength }
+
+    private var shownText: String {
+        guard isTruncated else { return text }
+        let prefix = text.prefix(Self.maxTextLength)
+        return String(prefix).trimmingCharacters(in: .whitespacesAndNewlines) + "…"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
@@ -81,9 +92,14 @@ private struct ReportView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Analyzed text")
                     .font(.headline)
-                Text(text)
+                Text(shownText)
                     .font(.body)
                     .fixedSize(horizontal: false, vertical: true)
+                if isTruncated {
+                    Text("(truncated)")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             Divider()

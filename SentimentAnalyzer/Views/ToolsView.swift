@@ -73,7 +73,8 @@ struct ToolsView: View {
             .navigationBarTitleDisplayMode(.large)
             .fileImporter(isPresented: $showImporter, allowedContentTypes: [.plainText], onCompletion: handleFileImport)
             .sheet(item: $shareItem) { item in
-                ShareSheet(activityItems: [item.url])
+                // Cleared when the sheet finishes, so the same export can open it again.
+                ShareSheet(activityItems: [item.url]) { shareItem = nil }
                     .presentationDetents([.medium, .large])
             }
             .alert("Something went wrong", isPresented: Binding(
@@ -107,8 +108,9 @@ struct ToolsView: View {
                     .scrollContentBackground(.hidden)
                     .padding(8)
                     .focused($isEditorFocused)
+                    .accessibilityLabel("Text to analyze")
 
-                if trimmedText.isEmpty {
+                if text.isEmpty {
                     // Aligned with the editor's own text inset.
                     Text("Import, paste or type a text to analyze…")
                         .font(.body)
@@ -116,6 +118,7 @@ struct ToolsView: View {
                         .padding(.horizontal, 13)
                         .padding(.vertical, 16)
                         .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
             }
             .frame(height: 180)
@@ -141,22 +144,45 @@ struct ToolsView: View {
     }
 
     private func pasteFromClipboard() {
-        guard let pasted = UIPasteboard.general.string, !pasted.isEmpty else {
+        // `hasStrings` does not trigger the paste permission prompt; reading `string` does.
+        guard UIPasteboard.general.hasStrings else {
             errorMessage = "The clipboard has no text."
             return
         }
+        // Nil when the person declines the paste prompt: nothing to report then.
+        guard let pasted = UIPasteboard.general.string, !pasted.isEmpty else { return }
         text = pasted
     }
+
+    /// Larger files make the editor and the report unusable.
+    private static let maxImportBytes = 1_000_000
 
     private func handleFileImport(_ result: Result<URL, Error>) {
         do {
             let url = try result.get()
             let accessing = url.startAccessingSecurityScopedResource()
             defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-            text = try String(contentsOf: url, encoding: .utf8)
+
+            if let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > Self.maxImportBytes {
+                errorMessage = "The file is larger than 1 MB. Choose a smaller text file."
+                return
+            }
+            text = try Self.readText(at: url)
         } catch {
             errorMessage = "Couldn't read the file: \(error.localizedDescription)"
         }
+    }
+
+    /// Reads a text file in its detected encoding, falling back to Windows-1251, then Latin-1.
+    private static func readText(at url: URL) throws -> String {
+        var detected = String.Encoding.utf8
+        if let text = try? String(contentsOf: url, usedEncoding: &detected) {
+            return text
+        }
+        if let text = try? String(contentsOf: url, encoding: .windowsCP1251) {
+            return text
+        }
+        return try String(contentsOf: url, encoding: .isoLatin1)
     }
 
     private func export(as format: ReportExporter.Format) {
@@ -171,8 +197,8 @@ struct ToolsView: View {
 }
 
 private struct ShareItem: Identifiable {
+    let id = UUID()
     let url: URL
-    var id: URL { url }
 }
 
 /// Settings-style row: tinted icon, title, chevron.
@@ -229,9 +255,13 @@ private struct RowDivider: View {
 
 struct ShareSheet: UIViewControllerRepresentable {
     let activityItems: [Any]
+    /// Called when the share sheet finishes, whether or not anything was shared.
+    var onComplete: () -> Void = {}
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
+        let controller = UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, _, _, _ in onComplete() }
+        return controller
     }
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}

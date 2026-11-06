@@ -20,15 +20,18 @@ struct ResponsePieChartView: View {
 
         return [
             (.positive, map[.positive, default: 0]),
-            (.moderate, map[.moderate, default: 0]),
+            (.neutral, map[.neutral, default: 0]),
             (.negative, map[.negative, default: 0])
         ]
     }
 
-    /// Largest segment; on a tie the first one in chart order.
+    /// Largest segment, or `.mixed` when several share the top count,
+    /// matching the overall sentiment card.
     private var dominantSentiment: Sentiment? {
-        guard !responses.isEmpty else { return nil }
-        return sentimentCounts.max(by: { $0.count < $1.count })?.sentiment
+        guard !responses.isEmpty,
+              let maxCount = sentimentCounts.map(\.count).max() else { return nil }
+        let leaders = sentimentCounts.filter { $0.count == maxCount }
+        return leaders.count > 1 ? .mixed : leaders.first?.sentiment
     }
 
     private var selectedSentiment: Sentiment? {
@@ -52,7 +55,13 @@ struct ResponsePieChartView: View {
         let total = responses.count
         guard total > 0 else { return 0 }
 
-        let count = sentimentCounts.first(where: { $0.sentiment == sentiment })?.count ?? 0
+        let count: Int
+        if sentiment == .mixed {
+            // Share of each of the tied segments.
+            count = sentimentCounts.map(\.count).max() ?? 0
+        } else {
+            count = sentimentCounts.first(where: { $0.sentiment == sentiment })?.count ?? 0
+        }
         return Int((Double(count) / Double(total) * 100).rounded())
     }
 
@@ -68,7 +77,7 @@ struct ResponsePieChartView: View {
                 .foregroundStyle(item.sentiment.sentimentColor)
                 .opacity(selectedSentiment == nil || selectedSentiment == item.sentiment ? 1 : 0.35)
                 .accessibilityLabel(item.sentiment.rawValue)
-                .accessibilityValue("\(item.count) responses, \(percentage(for: item.sentiment)) percent")
+                .accessibilityValue("\(item.count) \(item.count == 1 ? "response" : "responses"), \(percentage(for: item.sentiment)) percent")
             }
             .chartLegend(.hidden)
             .chartAngleSelection(value: $rawSelection)

@@ -9,6 +9,8 @@ import SwiftUI
 struct AnalysisCardView: View {
     let analysis: SentimentAnalysis
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     /// Signed score such as "+0.8" or "−1.0".
     private var scoreText: String {
         analysis.score.formatted(.number.precision(.fractionLength(1)).sign(strategy: .always(includingZero: false)))
@@ -16,15 +18,20 @@ struct AnalysisCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                SentimentBadge(sentiment: analysis.sentiment, size: 44)
-                Text(analysis.label)
-                    .font(.headline)
-                    .foregroundStyle(analysis.sentiment.sentimentColor)
-                Spacer(minLength: 8)
-                Text(scoreText)
-                    .font(.system(.title, design: .rounded).weight(.bold))
-                    .monospacedDigit()
+            // Stacked at accessibility sizes so the label and score keep their full width.
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    SentimentBadge(sentiment: analysis.sentiment, size: 44)
+                    labelText
+                    scoreLabel
+                }
+            } else {
+                HStack(spacing: 12) {
+                    SentimentBadge(sentiment: analysis.sentiment, size: 44)
+                    labelText
+                    Spacer(minLength: 8)
+                    scoreLabel
+                }
             }
 
             // A drawn bar rather than ProgressView, which ImageRenderer cannot draw in exported reports.
@@ -37,9 +44,8 @@ struct AnalysisCardView: View {
                 }
             }
             .frame(height: 8)
-            .accessibilityElement()
-            .accessibilityLabel("Score")
-            .accessibilityValue(scoreText)
+            // The score text already says this; the bar would make VoiceOver read it twice.
+            .accessibilityHidden(true)
 
             Text(analysis.explanation)
                 .font(.subheadline)
@@ -47,6 +53,18 @@ struct AnalysisCardView: View {
         }
         .card()
         .accessibilityElement(children: .combine)
+    }
+
+    private var labelText: some View {
+        Text(analysis.label)
+            .font(.headline)
+            .foregroundStyle(analysis.sentiment.sentimentColor)
+    }
+
+    private var scoreLabel: some View {
+        Text(scoreText)
+            .font(.system(.title, design: .rounded).weight(.bold))
+            .monospacedDigit()
     }
 }
 

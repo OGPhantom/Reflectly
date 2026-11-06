@@ -4,13 +4,12 @@
 //
 //  Created by Никита Сторчай on 28.11.2025.
 //
-import Charts
 import SwiftUI
 
 enum Sentiment: String {
     case positive = "Positive"
     case negative = "Negative"
-    case moderate = "Neutral"
+    case neutral = "Neutral"
     case mixed = "Mixed"
 
     init(_ score: Double) {
@@ -19,7 +18,7 @@ enum Sentiment: String {
         } else if score < -0.2 {
             self = .negative
         } else {
-            self = .moderate
+            self = .neutral
         }
     }
 
@@ -29,7 +28,7 @@ enum Sentiment: String {
             return "arrow.up.right"
         case .negative:
             return "arrow.down.right"
-        case .moderate:
+        case .neutral:
             return "minus"
         case .mixed:
             return "arrow.left.and.right"
@@ -42,10 +41,11 @@ enum Sentiment: String {
             return .green
         case .negative:
             return .red
-        case .moderate:
+        case .neutral:
             return .gray
         case .mixed:
-            return .orange
+            // Only shown on a tie, so it shares the neutral gray rather than adding a colour no legend explains.
+            return .gray
         }
     }
 }

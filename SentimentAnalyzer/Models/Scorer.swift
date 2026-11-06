@@ -36,17 +36,22 @@ struct Scorer {
 
         var baseScore = scores.isEmpty ? 0 : scores.reduce(0, +) / Double(scores.count)
 
-        let positiveLex = ["good", "great", "amazing", "awesome", "fantastic", "love", "excellent", "happy", "perfect"]
-        let negativeLex = ["bad", "terrible", "awful", "hate", "horrible", "worst", "sad", "poor"]
+        // Word-level matching, so "ok" does not match "book" and "sad" does not match "crusade".
+        let words = Self.words(in: trimmed)
 
-        let mildNeutralBoostWords = ["ok", "fine", "alright", "okay"]
+        let positiveLex: Set = ["good", "great", "amazing", "awesome", "fantastic", "love", "loved", "loves", "excellent", "happy", "perfect"]
+        let negativeLex: Set = ["bad", "terrible", "awful", "hate", "hated", "hates", "horrible", "worst", "sad", "poor"]
 
-        let hasIntensifier = trimmed.contains("very ") || trimmed.contains("really ") || trimmed.contains("super ")
+        let mildNeutralBoostWords: Set = ["ok", "fine", "alright", "okay"]
 
-        let hasNegation = trimmed.contains("not ") || trimmed.contains("n't ")
+        let hasIntensifier = !words.isDisjoint(with: ["very", "really", "super"])
 
-        func containsAny(_ list: [String]) -> Bool {
-            list.contains { trimmed.contains($0) }
+        let hasNegation = words.contains { word in
+            ["not", "never", "no", "cannot"].contains(word) || word.hasSuffix("n't")
+        }
+
+        func containsAny(_ list: Set<String>) -> Bool {
+            !words.isDisjoint(with: list)
         }
 
         if containsAny(mildNeutralBoostWords) && !hasNegation {
@@ -80,6 +85,11 @@ struct Scorer {
 
         return max(-1, min(1, baseScore))
     }
+
+    /// Lowercased words of `text`; apostrophes stay inside words so "don't" is one word.
+    static func words(in text: String) -> Set<String> {
+        let normalized = text.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
+        let parts = normalized.split { !($0.isLetter || $0 == "'") }
+        return Set(parts.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "'")) }.filter { !$0.isEmpty })
+    }
 }
-
-
