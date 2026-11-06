@@ -5,7 +5,7 @@
 
 import SwiftUI
 
-/// Renders a sentiment report to a PDF or PNG file in the temporary directory.
+/// Renders one diary entry as a printable page (PDF or PNG) in the temporary directory.
 @MainActor
 enum ReportExporter {
     enum Format {
@@ -22,20 +22,25 @@ enum ReportExporter {
     enum ExportError: LocalizedError {
         case renderingFailed
 
-        var errorDescription: String? { "The report could not be rendered." }
+        var errorDescription: String? { String(localized: "The page could not be rendered.") }
     }
 
-    static func export(text: String, analysis: SentimentAnalysis, format: Format) throws -> URL {
-        let report = ReportView(text: text, analysis: analysis, date: .now)
-            .frame(width: 612)
-            .environment(\.colorScheme, .light)
+    /// Page width in points (US Letter).
+    static let pageWidth: CGFloat = 612
 
+    static func export(text: String, reading: MoodReading, date: Date, format: Format) throws -> URL {
+        let page = DiaryPageView(text: text, reading: reading, date: date)
+            .frame(width: pageWidth)
+            .environment(\.colorScheme, .light)
+            .dynamicTypeSize(.large)
+
+        let day = date.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Sentiment Report.\(format.fileExtension)")
+            .appendingPathComponent("Diary \(day).\(format.fileExtension)")
         try? FileManager.default.removeItem(at: url)
 
-        let renderer = ImageRenderer(content: report)
-        renderer.proposedSize = ProposedViewSize(width: 612, height: nil)
+        let renderer = ImageRenderer(content: page)
+        renderer.proposedSize = ProposedViewSize(width: pageWidth, height: nil)
 
         switch format {
         case .png:
@@ -60,56 +65,69 @@ enum ReportExporter {
     }
 }
 
-/// Printable layout of one analysed text.
-private struct ReportView: View {
-    /// Longer texts are cut so the report stays a readable page instead of a giant one.
+/// Printable layout of one entry, in the diary's look.
+private struct DiaryPageView: View {
+    /// Longer texts are cut so the export stays one readable page.
     static let maxTextLength = 3000
 
     let text: String
-    let analysis: SentimentAnalysis
+    let reading: MoodReading
     let date: Date
 
     private var isTruncated: Bool { text.count > Self.maxTextLength }
 
     private var shownText: String {
         guard isTruncated else { return text }
-        let prefix = text.prefix(Self.maxTextLength)
-        return String(prefix).trimmingCharacters(in: .whitespacesAndNewlines) + "…"
+        return String(text.prefix(Self.maxTextLength)).trimmingCharacters(in: .whitespacesAndNewlines) + "…"
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Sentiment Report")
-                    .font(.largeTitle.weight(.bold))
-                Text(date.formatted(date: .long, time: .shortened))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(date.formatted(.dateTime.weekday(.wide)))
+                    .font(DiaryTheme.overline)
+                    .tracking(0.4)
+                    .textCase(.uppercase)
+                    .foregroundStyle(DiaryTheme.inkSecondary)
+                Text(date.formatted(.dateTime.day().month(.wide).year()))
+                    .font(DiaryTheme.serif(.largeTitle, weight: .semibold))
+                    .foregroundStyle(DiaryTheme.ink)
             }
 
-            AnalysisCardView(analysis: analysis)
+            DiaryMoodRow(reading: reading)
+                .diaryCard(padding: 16)
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("Analyzed text")
-                    .font(.headline)
-                Text(shownText)
-                    .font(.body)
+                Text(MoodLexicon.highlighted(shownText))
+                    .font(DiaryTheme.serif(.title3))
+                    .foregroundStyle(DiaryTheme.ink)
+                    .lineSpacing(5)
                     .fixedSize(horizontal: false, vertical: true)
                 if isTruncated {
-                    Text("(truncated)")
+                    Text("Shortened for the page")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DiaryTheme.inkSecondary)
                 }
             }
 
-            Divider()
+            if !reading.brightWords.isEmpty {
+                DiaryWordChips(title: "Bright words", words: reading.brightWords, tint: DiaryTheme.warm, tintOpacity: 0.28)
+            }
+            if !reading.heavyWords.isEmpty {
+                DiaryWordChips(title: "Heavy words", words: reading.heavyWords, tint: DiaryTheme.low, tintOpacity: 0.18)
+            }
 
-            Text("Sentiment Analyzer")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            Rectangle()
+                .fill(DiaryTheme.line)
+                .frame(height: 1)
+
+            Text("Mood Diary")
+                .font(DiaryTheme.serif(.footnote))
+                .italic()
+                .foregroundStyle(DiaryTheme.inkSecondary)
         }
-        .padding(40)
+        .padding(48)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.background)
+        .background(DiaryTheme.paper)
     }
 }

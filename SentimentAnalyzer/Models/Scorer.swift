@@ -8,88 +8,54 @@
 import Foundation
 import NaturalLanguage
 
+/// Reads the mood of a text on the device.
+///
+/// The score blends two signals: Apple's `NLTagger` sentence sentiment, averaged over
+/// the sentences, and the balance of bright and heavy words from `MoodLexicon`.
+/// The tagger alone leans negative on everyday sentences ("Planning to review PRs after
+/// lunch" scores −0.6), so it is damped when the text has no mood words and outweighed
+/// by their balance when it has some.
 struct Scorer {
-    let tagger = NLTagger(tagSchemes: [.sentimentScore])
+    func read(_ text: String) -> MoodReading {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .empty }
 
-    func score(_ text: String) -> Double {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !trimmed.isEmpty else { return 0 }
+        let model = taggerScore(trimmed)
+        let words = MoodLexicon.scan(trimmed)
+        let hits = words.bright.count + words.heavy.count
 
-        tagger.string = trimmed
-        let range = trimmed.startIndex..<trimmed.endIndex
-
-        var scores: [Double] = []
-
-        tagger.enumerateTags(
-            in: range,
-            unit: .sentence,
-            scheme: .sentimentScore,
-            options: [.omitWhitespace, .omitPunctuation]
-        ) { tag, _ in
-            if let raw = tag?.rawValue, let value = Double(raw) {
-                scores.append(value)
-            } else {
-                scores.append(0)
-            }
-            return true
+        let score: Double
+        if hits == 0 {
+            score = 0.3 * model
+        } else {
+            let balance = Double(words.bright.count - words.heavy.count) / Double(hits)
+            score = 0.35 * model + 0.65 * balance
         }
-
-        var baseScore = scores.isEmpty ? 0 : scores.reduce(0, +) / Double(scores.count)
-
-        // Word-level matching, so "ok" does not match "book" and "sad" does not match "crusade".
-        let words = Self.words(in: trimmed)
-
-        let positiveLex: Set = ["good", "great", "amazing", "awesome", "fantastic", "love", "loved", "loves", "excellent", "happy", "perfect"]
-        let negativeLex: Set = ["bad", "terrible", "awful", "hate", "hated", "hates", "horrible", "worst", "sad", "poor"]
-
-        let mildNeutralBoostWords: Set = ["ok", "fine", "alright", "okay"]
-
-        let hasIntensifier = !words.isDisjoint(with: ["very", "really", "super"])
-
-        let hasNegation = words.contains { word in
-            ["not", "never", "no", "cannot"].contains(word) || word.hasSuffix("n't")
-        }
-
-        func containsAny(_ list: Set<String>) -> Bool {
-            !words.isDisjoint(with: list)
-        }
-
-        if containsAny(mildNeutralBoostWords) && !hasNegation {
-            baseScore += 0.05
-        }
-
-        if trimmed.count <= 20 {
-            if containsAny(positiveLex) {
-                return hasIntensifier ? 1.0 : 0.8
-            }
-            if containsAny(negativeLex) {
-                return hasIntensifier ? -1.0 : -0.8
-            }
-        }
-
-        if hasNegation {
-            if containsAny(positiveLex) {
-                baseScore -= 0.4
-            } else if containsAny(negativeLex) {
-                baseScore += 0.4
-            }
-        }
-
-        if containsAny(positiveLex) {
-            baseScore += hasIntensifier ? 0.6 : 0.3
-        }
-
-        if containsAny(negativeLex) {
-            baseScore -= hasIntensifier ? 0.6 : 0.3
-        }
-
-        return max(-1, min(1, baseScore))
+        return MoodReading(
+            score: max(-1, min(1, score)),
+            brightWords: words.bright,
+            heavyWords: words.heavy
+        )
     }
 
-    /// Lowercased words of `text`; apostrophes stay inside words so "don't" is one word.
-    static func words(in text: String) -> Set<String> {
-        let normalized = text.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
-        let parts = normalized.split { !($0.isLetter || $0 == "'") }
-        return Set(parts.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "'")) }.filter { !$0.isEmpty })
+    func score(_ text: String) -> Double {
+        read(text).score
+    }
+
+    /// Mean `NLTagger` sentence score in -1...1.
+    private func taggerScore(_ text: String) -> Double {
+        let tagger = NLTagger(tagSchemes: [.sentimentScore])
+        tagger.string = text
+        var scores: [Double] = []
+        tagger.enumerateTags(
+            in: text.startIndex..<text.endIndex,
+            unit: .sentence,
+            scheme: .sentimentScore,
+            options: [.omitWhitespace]
+        ) { tag, _ in
+            scores.append(tag.flatMap { Double($0.rawValue) } ?? 0)
+            return true
+        }
+        return scores.isEmpty ? 0 : scores.reduce(0, +) / Double(scores.count)
     }
 }
