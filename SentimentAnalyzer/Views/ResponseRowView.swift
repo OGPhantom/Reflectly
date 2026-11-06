@@ -7,35 +7,25 @@
 
 import SwiftUI
 
+/// One response in the list: sentiment badge and the text. The parent draws the card.
 struct ResponseRowView: View {
     let response: Response
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-
-            Image(systemName: response.sentiment.icon)
-                .font(.system(size: 18, weight: .bold))
-                .foregroundColor(.white)
-                .padding(10)
-                .background(response.sentiment.sentimentColor, in: RoundedRectangle(cornerRadius: 14))
+            SentimentBadge(sentiment: response.sentiment)
 
             Text(response.text)
                 .font(.body)
-                .foregroundColor(.primary)
-
-            Spacer()
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding()
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
-        .shadow(color: Color.black.opacity(0.1), radius: 4, x: 0, y: 2)
-        .overlay(
-            RoundedRectangle(cornerRadius: 22)
-                .stroke(LinearGradient(
-                    colors: [response.sentiment.sentimentColor, .purple],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ).opacity(0.75), lineWidth: 1)
-        )
+        .padding(.horizontal, Theme.padding)
+        .padding(.vertical, 12)
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(response.sentiment.rawValue): \(response.text)")
     }
 }
 
@@ -47,4 +37,7 @@ struct ResponseRowView: View {
             score: 1.0
         )
     )
+    .card(padding: 0)
+    .padding()
+    .screenBackground()
 }

@@ -23,82 +23,54 @@ struct ToolsView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                LinearGradient(
-                    colors: [
-                        Color(.systemBlue).opacity(0.45),
-                        Color(.systemTeal).opacity(0.35),
-                        Color(.systemPurple).opacity(0.40)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .ignoresSafeArea()
-
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 28) {
-                        sectionHeader("Import Text")
-
-                        VStack(spacing: 18) {
-                            ToolCard(
-                                title: "Import .txt File",
-                                subtitle: "Analyze sentiment of external text files",
-                                systemImage: "doc.text",
-                                action: { showImporter = true }
-                            )
-
-                            ToolCard(
-                                title: "Paste from Clipboard",
-                                subtitle: "Quickly analyze text you have copied",
-                                systemImage: "doc.on.clipboard",
-                                action: pasteFromClipboard
-                            )
-
-                            ToolCard(
-                                title: "Write Manually",
-                                subtitle: "Type or edit the text below",
-                                systemImage: "square.and.pencil",
-                                action: { isEditorFocused = true }
-                            )
-                        }
-                        .padding(.horizontal)
-
-                        sectionHeader("Text")
-                        editorSection
-                            .padding(.horizontal)
-
-                        if let analysis {
-                            AnalysisCardView(analysis: analysis)
-                                .padding(.horizontal)
-
-                            sectionHeader("Export")
-
-                            VStack(spacing: 18) {
-                                ToolCard(
-                                    title: "Export to PDF",
-                                    subtitle: "Generate a shareable PDF report",
-                                    systemImage: "doc.richtext",
-                                    action: { export(as: .pdf) }
-                                )
-
-                                ToolCard(
-                                    title: "Export as Image",
-                                    subtitle: "Create a PNG preview for sharing",
-                                    systemImage: "photo",
-                                    action: { export(as: .png) }
-                                )
+            ScrollView {
+                VStack(spacing: Theme.sectionSpacing) {
+                    section("Import") {
+                        VStack(spacing: 0) {
+                            ToolRow(title: "Import .txt File", systemImage: "doc.text") {
+                                showImporter = true
                             }
-                            .padding(.horizontal)
+                            RowDivider()
+                            ToolRow(title: "Paste from Clipboard", systemImage: "doc.on.clipboard", action: pasteFromClipboard)
+                            RowDivider()
+                            ToolRow(title: "Write Manually", systemImage: "square.and.pencil") {
+                                isEditorFocused = true
+                            }
                         }
-
-                        Spacer(minLength: 40)
+                        .card(padding: 0)
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
                     }
-                    .padding(.top, 18)
+
+                    section("Text") {
+                        editorCard
+                    }
+
+                    if let analysis {
+                        AnalysisCardView(analysis: analysis)
+
+                        section("Export") {
+                            VStack(spacing: 0) {
+                                ToolRow(title: "Export to PDF", systemImage: "doc.richtext") {
+                                    export(as: .pdf)
+                                }
+                                RowDivider()
+                                ToolRow(title: "Export as Image", systemImage: "photo") {
+                                    export(as: .png)
+                                }
+                            }
+                            .card(padding: 0)
+                            .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+                        }
+                    }
                 }
-                .scrollDismissesKeyboard(.interactively)
-                .navigationTitle("Tools")
-                .navigationBarTitleDisplayMode(.large)
+                .padding(.horizontal, Theme.padding)
+                .padding(.top, 8)
+                .padding(.bottom, Theme.sectionSpacing)
             }
+            .scrollDismissesKeyboard(.interactively)
+            .screenBackground()
+            .navigationTitle("Tools")
+            .navigationBarTitleDisplayMode(.large)
             .fileImporter(isPresented: $showImporter, allowedContentTypes: [.plainText], onCompletion: handleFileImport)
             .sheet(item: $shareItem) { item in
                 ShareSheet(activityItems: [item.url])
@@ -119,52 +91,43 @@ struct ToolsView: View {
         }
     }
 
-    private var editorSection: some View {
+    /// Section title above its content.
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title)
+            content()
+        }
+    }
+
+    private var editorCard: some View {
         VStack(spacing: 12) {
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 20)
-                    .fill(.ultraThinMaterial)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 20)
-                            .stroke(Color.white.opacity(0.08), lineWidth: 1)
-                    )
-
                 TextEditor(text: $text)
+                    .font(.body)
                     .scrollContentBackground(.hidden)
-                    .padding(12)
-                    .font(.system(size: 16))
+                    .padding(8)
                     .focused($isEditorFocused)
 
                 if trimmedText.isEmpty {
+                    // Aligned with the editor's own text inset.
                     Text("Import, paste or type a text to analyze…")
-                        .font(.system(size: 16))
-                        .foregroundStyle(.primary.opacity(0.4))
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 20)
+                        .font(.body)
+                        .foregroundStyle(.tertiary)
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 16)
                         .allowsHitTesting(false)
                 }
             }
-            .frame(height: 200)
+            .frame(height: 180)
+            .background(Theme.fieldBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             Button(action: analyze) {
-                HStack {
-                    Image(systemName: "waveform.and.magnifyingglass")
-                        .font(.system(size: 17, weight: .semibold))
-                    Text("Analyze Text")
-                        .font(.system(size: 16, weight: .semibold))
-                    Spacer()
-                }
-                .foregroundStyle(.white)
-                .padding(.vertical, 12)
-                .padding(.horizontal, 16)
-                .background(
-                    LinearGradient(colors: [.orange, .red], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: 18)
-                )
+                Label("Analyze Text", systemImage: "waveform.and.magnifyingglass")
             }
+            .buttonStyle(.primary)
             .disabled(trimmedText.isEmpty)
-            .opacity(trimmedText.isEmpty ? 0.5 : 1)
         }
+        .card()
     }
 
     // MARK: - Actions
@@ -212,62 +175,55 @@ private struct ShareItem: Identifiable {
     var id: URL { url }
 }
 
-@ViewBuilder
-func sectionHeader(_ title: String) -> some View {
-    HStack {
-        Text(title)
-            .font(.title3.weight(.semibold))
-            .foregroundStyle(.primary.opacity(0.9))
-        Spacer()
-    }
-    .padding(.horizontal)
-    .padding(.top, 6)
-}
-
-struct ToolCard: View {
+/// Settings-style row: tinted icon, title, chevron.
+private struct ToolRow: View {
     let title: String
-    let subtitle: String
     let systemImage: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 16) {
-                ZStack {
-                    Circle()
-                        .fill(LinearGradient(colors: [.orange, .red], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .frame(width: 48, height: 48)
-                        .shadow(color: .black.opacity(0.15), radius: 8, x: 0, y: 3)
+            HStack(spacing: 12) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 30, height: 30)
+                    .background(Theme.accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .accessibilityHidden(true)
 
-                    Image(systemName: systemImage)
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
+                Text(title)
+                    .font(.body)
+                    .foregroundStyle(.primary)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .font(.headline)
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.primary.opacity(0.75))
-                        .lineLimit(2)
-                }
-
-                Spacer()
+                Spacer(minLength: 8)
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.primary.opacity(0.6))
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
             }
-            .padding(16)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(Color.white.opacity(0.1), lineWidth: 1)
-            )
+            .padding(.horizontal, Theme.padding)
+            .padding(.vertical, 8)
+            .frame(minHeight: 52)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RowButtonStyle())
+    }
+}
+
+/// Highlights a row while pressed, like a list cell.
+private struct RowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(configuration.isPressed ? Color(.systemFill) : Color.clear)
+    }
+}
+
+/// Divider inset to start after the row icon.
+private struct RowDivider: View {
+    var body: some View {
+        Divider()
+            .padding(.leading, Theme.padding + 30 + 12)
     }
 }
 

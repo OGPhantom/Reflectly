@@ -14,46 +14,35 @@ struct SentimentAnalyzerView: View {
     @FocusState private var isFocused: Bool
     @State private var didLoadSamples = false
 
+    private var trimmedText: String {
+        responseText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     var body: some View {
         NavigationStack {
-            ZStack {
-                LinearGradient(
-                    colors: [
-                        Color(.systemBlue).opacity(0.45),
-                        Color(.systemTeal).opacity(0.35),
-                        Color(.systemPurple).opacity(0.40)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .ignoresSafeArea()
+            ScrollView {
+                VStack(spacing: Theme.sectionSpacing) {
+                    ResponsePieChartView(responses: responses)
 
-                VStack(spacing: 20) {
+                    OverallSentimentSectionView(responses: responses)
 
-                    ScrollView(showsIndicators: false) {
-
-                        VStack(spacing: 24) {
-                            ResponsePieChartView(responses: responses)
-
-                            OverallSentimentSectionView(responses: responses)
-
-                            VStack(spacing: 12) {
-                                ForEach(responses) { response in
-                                    ResponseRowView(response: response)
-                                        .transition(.opacity.combined(with: .move(edge: .bottom)))
-                                }
-                            }
-                            .padding(.horizontal)
+                    if !responses.isEmpty {
+                        VStack(spacing: 12) {
+                            SectionTitle("Responses")
+                            responseList
                         }
-                        .padding(.top, 12)
                     }
-
-                    inputBar
                 }
-                .padding(.bottom, 18)
-                .navigationTitle("Sentiment Analyzer")
-                .navigationBarTitleDisplayMode(.large)
+                .padding(.horizontal, Theme.padding)
+                .padding(.vertical, 12)
             }
+            .scrollDismissesKeyboard(.interactively)
+            .screenBackground()
+            .safeAreaInset(edge: .bottom) {
+                inputBar
+            }
+            .navigationTitle("Sentiment Analyzer")
+            .navigationBarTitleDisplayMode(.large)
         }
         .task {
             if !didLoadSamples {
@@ -61,53 +50,60 @@ struct SentimentAnalyzerView: View {
                 didLoadSamples = true
             }
         }
+    }
 
-        
+    /// All responses in one card, separated by inset dividers.
+    private var responseList: some View {
+        VStack(spacing: 0) {
+            ForEach(responses) { response in
+                VStack(spacing: 0) {
+                    if response.id != responses.first?.id {
+                        // Inset to the text: padding + badge + spacing.
+                        Divider()
+                            .padding(.leading, Theme.padding + 36 + 12)
+                    }
+                    ResponseRowView(response: response)
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .card(padding: 0)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
     }
 
     private var inputBar: some View {
-        HStack(spacing: 12) {
-            TextField("Write your thoughts...", text: $responseText, axis: .vertical)
-                .padding()
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22)
-                        .stroke(LinearGradient(
-                            colors: [.orange, .red],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ).opacity(0.75), lineWidth: 1)
-                )
+        HStack(alignment: .bottom, spacing: 10) {
+            TextField("Write your thoughts…", text: $responseText, axis: .vertical)
+                .lineLimit(1...5)
                 .focused($isFocused)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+                .frame(minHeight: 44)
+                .background(Theme.fieldBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             Button {
-                withAnimation(.spring()) { submit() }
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { submit() }
             } label: {
-                Text("Send")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(.white)
-                    .padding(14)
-                    .background(
-                        LinearGradient(
-                            colors: [.orange, .red],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                        .clipShape(
-                            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        )
-                    )
-                    .shadow(color: .black.opacity(0.2), radius: 6, x: 0, y: 3)
+                Image(systemName: "arrow.up")
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(Theme.accent.opacity(trimmedText.isEmpty ? 0.4 : 1), in: Circle())
             }
+            .buttonStyle(.plain)
+            .disabled(trimmedText.isEmpty)
+            .accessibilityLabel("Send")
         }
-        .padding(.horizontal)
+        .padding(.horizontal, Theme.padding)
+        .padding(.vertical, 8)
+        .background(.bar)
     }
 
     private func submit() {
-        guard !responseText.isEmpty else { return }
-        let score = scorer.score(responseText)
-        let response = Response(id: UUID().uuidString, text: responseText, score: score)
-        print("\(score) for \(response.text)")
+        let text = trimmedText
+        guard !text.isEmpty else { return }
+        let score = scorer.score(text)
+        let response = Response(id: UUID().uuidString, text: text, score: score)
         responses.insert(response, at: 0)
         responseText = ""
         isFocused = false
@@ -116,13 +112,10 @@ struct SentimentAnalyzerView: View {
     private func loadSampleResponses() {
         for text in Response.sampleResponses {
             let score = scorer.score(text)
-            let response = Response(id: UUID().uuidString, text: text, score: score)
-            print("\(score) for \(response.text)")
-            responses.append(response)
+            responses.append(Response(id: UUID().uuidString, text: text, score: score))
         }
     }
 }
-
 
 #Preview {
     SentimentAnalyzerView()

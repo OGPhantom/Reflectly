@@ -5,59 +5,53 @@
 
 import SwiftUI
 
-/// Dark card with the sentiment label, a score bar and a short explanation.
+/// Card with the sentiment of one text: badge, label, score and a short explanation.
 struct AnalysisCardView: View {
     let analysis: SentimentAnalysis
 
+    /// Signed score such as "+0.8" or "−1.0".
+    private var scoreText: String {
+        analysis.score.formatted(.number.precision(.fractionLength(1)).sign(strategy: .always(includingZero: false)))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                Text("Sentiment Analysis")
-                    .font(.system(size: 17, weight: .semibold))
-                Spacer()
+            HStack(spacing: 12) {
+                SentimentBadge(sentiment: analysis.sentiment, size: 44)
                 Text(analysis.label)
-                    .font(.system(size: 13, weight: .semibold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Capsule().fill(analysis.sentiment.sentimentColor.opacity(0.35)))
+                    .font(.headline)
+                    .foregroundStyle(analysis.sentiment.sentimentColor)
+                Spacer(minLength: 8)
+                Text(scoreText)
+                    .font(.system(.title, design: .rounded).weight(.bold))
+                    .monospacedDigit()
             }
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Overall score: \(Int((analysis.normalizedScore * 100).rounded()))%")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.8))
-
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(Color.white.opacity(0.12))
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(analysis.sentiment.sentimentColor)
-                            .frame(width: proxy.size.width * analysis.normalizedScore)
-                    }
+            // A drawn bar rather than ProgressView, which ImageRenderer cannot draw in exported reports.
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color(.systemFill))
+                    Capsule()
+                        .fill(analysis.sentiment.sentimentColor)
+                        .frame(width: max(8, proxy.size.width * analysis.normalizedScore))
                 }
-                .frame(height: 10)
             }
+            .frame(height: 8)
+            .accessibilityElement()
+            .accessibilityLabel("Score")
+            .accessibilityValue(scoreText)
 
             Text(analysis.explanation)
-                .font(.system(size: 14))
-                .foregroundStyle(.white.opacity(0.85))
+                .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .foregroundStyle(.white)
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 20)
-                .fill(Color.black.opacity(0.55))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20)
-                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
-                )
-        )
+        .card()
+        .accessibilityElement(children: .combine)
     }
 }
 
 #Preview {
     AnalysisCardView(analysis: SentimentAnalysis(score: 0.6))
         .padding()
+        .screenBackground()
 }

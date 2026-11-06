@@ -10,7 +10,7 @@ import SwiftUI
 enum Sentiment: String {
     case positive = "Positive"
     case negative = "Negative"
-    case moderate = "Moderate"
+    case moderate = "Neutral"
     case mixed = "Mixed"
 
     init(_ score: Double) {
@@ -26,26 +26,26 @@ enum Sentiment: String {
     var icon: String {
         switch self {
         case .positive:
-            return "chevron.up.2"
+            return "arrow.up.right"
         case .negative:
-            return "chevron.down.2"
+            return "arrow.down.right"
         case .moderate:
             return "minus"
         case .mixed:
-            return "equal.circle"
+            return "arrow.left.and.right"
         }
     }
 
     var sentimentColor: Color {
         switch self {
         case .positive:
-            return .teal
+            return .green
         case .negative:
             return .red
         case .moderate:
             return .gray
         case .mixed:
-            return .primary
+            return .orange
         }
     }
 }

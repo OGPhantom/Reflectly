@@ -24,7 +24,7 @@ struct ContentView: View {
                     Label("Tools", systemImage: "square.and.pencil")
                 }
         }
-        .tint(.purple)
+        .tint(Theme.accent)
     }
 }
 

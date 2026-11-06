@@ -9,16 +9,6 @@ import SwiftData
 import SwiftUI
 
 struct MoodJournalView: View {
-    private let backgroundGradient = LinearGradient(
-        colors: [
-            Color(.systemBlue).opacity(0.45),
-            Color(.systemTeal).opacity(0.35),
-            Color(.systemPurple).opacity(0.40)
-        ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
-
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \JournalEntry.day) private var entries: [JournalEntry]
 
@@ -29,28 +19,26 @@ struct MoodJournalView: View {
     @FocusState private var isFocused: Bool
 
     private let calendar = Calendar.current
+    private let circleSize: CGFloat = 38
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                backgroundGradient.ignoresSafeArea()
-
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 24) {
-                        monthlyCalendarSection
-                        entrySection
-                        if let analysis {
-                            AnalysisCardView(analysis: analysis)
-                        }
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.sectionSpacing) {
+                    calendarCard
+                    entryCard
+                    if let analysis {
+                        AnalysisCardView(analysis: analysis)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 4)
-                    .padding(.bottom, 18)
                 }
-                .scrollDismissesKeyboard(.interactively)
-                .navigationTitle("Mood Journal")
-                .navigationBarTitleDisplayMode(.large)
+                .padding(.horizontal, Theme.padding)
+                .padding(.vertical, 8)
             }
+            .scrollDismissesKeyboard(.interactively)
+            .screenBackground()
+            .navigationTitle("Mood Journal")
+            .navigationBarTitleDisplayMode(.large)
             .onAppear(perform: loadSelectedEntry)
             .onChange(of: selectedDay) { loadSelectedEntry() }
         }
@@ -67,6 +55,22 @@ struct MoodJournalView: View {
         }
     }
 
+    /// Month days preceded by empty cells so day 1 sits under its weekday.
+    private var gridCells: [Date?] {
+        let days = monthDays
+        guard let first = days.first else { return [] }
+        let leading = (calendar.component(.weekday, from: first) - calendar.firstWeekday + 7) % 7
+        let blanks: [Date?] = Array(repeating: nil, count: leading)
+        return blanks + days.map { Optional($0) }
+    }
+
+    /// Very short weekday symbols starting at the calendar's first weekday.
+    private var weekdaySymbols: [String] {
+        let symbols = calendar.veryShortWeekdaySymbols
+        let start = calendar.firstWeekday - 1
+        return Array(symbols[start...]) + Array(symbols[..<start])
+    }
+
     private var monthTitle: String {
         Date.now.formatted(.dateTime.month(.wide).year())
     }
@@ -75,64 +79,103 @@ struct MoodJournalView: View {
         entries.first { calendar.isDate($0.day, inSameDayAs: day) }
     }
 
-    private var monthlyCalendarSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(monthTitle)
-                .font(.system(size: 18, weight: .bold))
+    private var calendarCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitle(monthTitle)
 
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 7), spacing: 12) {
-                ForEach(monthDays, id: \.self) { day in
-                    dayCell(day)
+            LazyVGrid(columns: columns, spacing: 4) {
+                ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { _, symbol in
+                    Text(symbol)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityHidden(true)
+                }
+
+                ForEach(Array(gridCells.enumerated()), id: \.offset) { _, day in
+                    if let day {
+                        dayCell(day)
+                    } else {
+                        Color.clear
+                            .frame(height: 44)
+                            .accessibilityHidden(true)
+                    }
                 }
             }
-            .padding(16)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 24)
-                    .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
-            )
-            .shadow(color: Color.black.opacity(0.12), radius: 8, x: 0, y: 4)
+
+            legend
         }
+        .card()
     }
 
     private func dayCell(_ day: Date) -> some View {
         let isSelected = calendar.isDate(day, inSameDayAs: selectedDay)
+        let isToday = calendar.isDateInToday(day)
         let isFuture = day > Date.now
         let dayEntry = entry(for: day)
-        let fill = dayEntry?.analysis.sentiment.sentimentColor ?? Color.white.opacity(0.25)
+
+        let numberColor: Color
+        if dayEntry != nil {
+            numberColor = .white
+        } else if isToday {
+            numberColor = Theme.accent
+        } else {
+            numberColor = .primary
+        }
 
         return Button {
             selectedDay = day
         } label: {
-            VStack(spacing: 6) {
-                Text(day.formatted(.dateTime.weekday(.abbreviated)).uppercased())
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.primary.opacity(0.8))
+            ZStack {
+                Circle()
+                    .fill(dayEntry?.analysis.sentiment.sentimentColor ?? Theme.fieldBackground)
+                    .frame(width: circleSize, height: circleSize)
 
-                ZStack {
+                // Selected: full accent ring; today otherwise: a faint one.
+                if isSelected || isToday {
                     Circle()
-                        .fill(fill.opacity(isSelected ? 1 : 0.65))
-                        .frame(width: 36, height: 36)
-                    if isSelected {
-                        Circle()
-                            .stroke(Color.primary, lineWidth: 2)
-                            .frame(width: 36, height: 36)
-                    }
-                    Text(day.formatted(.dateTime.day()))
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(dayEntry == nil ? Color.primary : Color.white)
+                        .strokeBorder(Theme.accent.opacity(isSelected ? 1 : 0.5), lineWidth: isSelected ? 2.5 : 1.5)
+                        .frame(width: circleSize + 6, height: circleSize + 6)
                 }
+
+                Text(day.formatted(.dateTime.day()))
+                    .font(.system(.callout, design: .rounded).weight(isToday ? .bold : .semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .foregroundStyle(numberColor)
+                    .frame(width: circleSize - 4)
             }
-            .padding(.vertical, 4)
-            .frame(maxWidth: .infinity)
-            .scaleEffect(isSelected ? 1.12 : 1.0)
-            .animation(.spring(response: 0.25, dampingFraction: 0.85), value: selectedDay)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(isFuture)
         .opacity(isFuture ? 0.35 : 1)
+        .animation(.easeOut(duration: 0.15), value: isSelected)
         .accessibilityLabel(day.formatted(date: .complete, time: .omitted))
         .accessibilityValue(dayEntry?.analysis.label ?? "No entry")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var legend: some View {
+        HStack(spacing: 16) {
+            legendItem("Positive", color: Sentiment.positive.sentimentColor)
+            legendItem("Neutral", color: Sentiment.moderate.sentimentColor)
+            legendItem("Negative", color: Sentiment.negative.sentimentColor)
+        }
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func legendItem(_ title: LocalizedStringKey, color: Color) -> some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(color)
+                .frame(width: 8, height: 8)
+            Text(title)
+        }
     }
 
     // MARK: - Entry
@@ -148,66 +191,48 @@ struct MoodJournalView: View {
         journalText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var entrySection: some View {
+    private var entryCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(promptTitle)
-                    .font(.system(size: 18, weight: .bold))
-                Spacer()
+            HStack(spacing: 8) {
+                SectionTitle(promptTitle)
                 if entry(for: selectedDay) != nil {
                     Button(role: .destructive, action: deleteEntry) {
                         Image(systemName: "trash")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.body.weight(.semibold))
                             .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Delete entry")
                 }
             }
+            .frame(minHeight: 44)
 
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 20)
-                    .fill(.ultraThinMaterial)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 20)
-                            .stroke(Color.white.opacity(0.08), lineWidth: 1)
-                    )
-
                 TextEditor(text: $journalText)
                     .scrollContentBackground(.hidden)
+                    .font(.body)
                     .padding(12)
-                    .font(.system(size: 16))
                     .focused($isFocused)
 
                 if trimmedText.isEmpty {
                     Text("Type your thoughts here…")
-                        .font(.system(size: 16))
-                        .foregroundStyle(.primary.opacity(0.4))
-                        .padding(.horizontal, 18)
+                        .font(.body)
+                        .foregroundStyle(.tertiary)
+                        .padding(.horizontal, 17)
                         .padding(.vertical, 20)
                         .allowsHitTesting(false)
                 }
             }
-            .frame(height: 180)
+            .frame(height: 160)
+            .background(Theme.fieldBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             Button(action: analyzeAndSave) {
-                HStack {
-                    Image(systemName: "waveform.and.magnifyingglass")
-                        .font(.system(size: 17, weight: .semibold))
-                    Text("Analyze & Save")
-                        .font(.system(size: 16, weight: .semibold))
-                    Spacer()
-                }
-                .foregroundStyle(.white)
-                .padding(.vertical, 12)
-                .padding(.horizontal, 16)
-                .background(
-                    LinearGradient(colors: [.orange, .red], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: 18)
-                )
+                Label("Analyze & Save", systemImage: "waveform.and.magnifyingglass")
             }
+            .buttonStyle(.primary)
             .disabled(trimmedText.isEmpty)
-            .opacity(trimmedText.isEmpty ? 0.5 : 1)
         }
+        .card()
     }
 
     // MARK: - Actions
@@ -229,6 +254,8 @@ struct MoodJournalView: View {
         } else {
             modelContext.insert(JournalEntry(day: calendar.startOfDay(for: selectedDay), text: text, score: result.score))
         }
+        // Autosave is deferred; save now so the entry survives the app being closed right away.
+        try? modelContext.save()
 
         withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
             analysis = result
@@ -239,6 +266,7 @@ struct MoodJournalView: View {
     private func deleteEntry() {
         guard let existing = entry(for: selectedDay) else { return }
         modelContext.delete(existing)
+        try? modelContext.save()
         journalText = ""
         analysis = nil
     }

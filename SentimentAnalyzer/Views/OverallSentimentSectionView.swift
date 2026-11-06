@@ -7,144 +7,122 @@
 
 import SwiftUI
 
+/// Card with the leading sentiment; tap it to show the share of each sentiment.
 struct OverallSentimentSectionView: View {
     let responses: [Response]
     @State private var showPills = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-
+        VStack(alignment: .leading, spacing: Theme.padding) {
             if let overall {
                 Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.78)) {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
                         showPills.toggle()
                     }
                 } label: {
-                    HStack(spacing: 12) {
-                        ZStack {
-                            Circle()
-                                .fill(overall.sentimentColor.opacity(0.18))
-                                .frame(width: 40, height: 40)
-
-                            Image(systemName: "chart.pie.fill")
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundStyle(overall.sentimentColor)
-                        }
-
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Overall sentiment")
-                                .font(.headline)
-                                .foregroundStyle(.primary)
-                                .fixedSize(horizontal: true, vertical: false)
-
-                            HStack(spacing: 6) {
-                                Image(systemName: overall.icon)
-                                    .font(.system(size: 14, weight: .semibold))
-
-                                Text("Leaning \(overall.rawValue)")
-                                    .font(.headline)
-                                    .fixedSize(horizontal: true, vertical: false)
-                            }
-                            .foregroundStyle(overall.sentimentColor)
-                        }
-
-                        Spacer()
-
-                        VStack(alignment: .center) {
-                            Text("\(responses.count)")
-                                .font(.subheadline)
-                                .foregroundStyle(.primary)
-
-                            Text("responses")
-                                .font(.subheadline)
-                                .foregroundStyle(.primary)
-                        }
-                    }
+                    header(for: overall)
                 }
                 .buttonStyle(.plain)
+                .accessibilityHint(showPills ? "Hides the breakdown" : "Shows the breakdown")
 
                 if showPills {
-                    HStack(spacing: 14) {
-                        SecntimentPill(
-                            sentiment: .positive,
-                            percentage: getPercentage(.positive)
-                        )
-
-                        SecntimentPill(
-                            sentiment: .moderate,
-                            percentage: getPercentage(.moderate)
-                        )
-
-                        SecntimentPill(
-                            sentiment: .negative,
-                            percentage: getPercentage(.negative)
-                        )
-                    }
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .transition(
-                        .asymmetric(
-                            insertion: .opacity.combined(with: .move(edge: .top)),
-                            removal: .opacity.combined(with: .move(edge: .top))
-                        )
-                    )
+                    pills
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             } else {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text("Overall sentiment")
-                        .font(.subheadline)
-                        .foregroundStyle(.primary)
-
+                        .font(.headline)
                     Text("No responses yet")
                         .font(.body)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(.secondary)
                 }
             }
         }
-        .padding(16)
-        .background(
-            .ultraThinMaterial,
-            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
-        )
-        .shadow(color: Color.black.opacity(0.12), radius: 8, x: 0, y: 4)
-        .padding(.horizontal)
+        .card()
+    }
+
+    private func header(for overall: Sentiment) -> some View {
+        HStack(spacing: 12) {
+            SentimentBadge(sentiment: overall, size: 44)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Overall sentiment")
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                Text("Leaning \(overall.rawValue)")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(overall.sentimentColor)
+            }
+
+            Spacer(minLength: 8)
+
+            VStack(alignment: .trailing, spacing: 0) {
+                Text("\(responses.count)")
+                    .font(.system(.title2, design: .rounded).weight(.bold))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                Text("responses")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            Image(systemName: "chevron.down")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .rotationEffect(.degrees(showPills ? 180 : 0))
+                .accessibilityHidden(true)
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    private var pills: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { pillItems }
+            VStack(spacing: 8) { pillItems }
+        }
+    }
+
+    private var pillItems: some View {
+        ForEach([Sentiment.positive, .moderate, .negative], id: \.self) { sentiment in
+            SentimentPill(sentiment: sentiment, percentage: getPercentage(sentiment))
+        }
     }
 }
 
-
-struct SecntimentPill: View {
+/// Share of one sentiment in the breakdown.
+private struct SentimentPill: View {
     let sentiment: Sentiment
     let percentage: Int
 
     var body: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
                 Image(systemName: sentiment.icon)
-                    .font(.system(size: 12, weight: .semibold))
-
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(sentiment.sentimentColor)
+                    .accessibilityHidden(true)
                 Text(sentiment.rawValue)
-                    .font(.caption)
-                    .fontWeight(.semibold)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
 
             Text("\(percentage)%")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+                .font(.system(.title3, design: .rounded).weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
         }
-        .padding(.vertical, 8)
+        .fixedSize()
+        .padding(.vertical, 10)
         .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            sentiment.sentimentColor.opacity(0.14),
-            in: Capsule(style: .continuous)
+            sentiment.sentimentColor.opacity(0.12),
+            in: RoundedRectangle(cornerRadius: Theme.smallCornerRadius, style: .continuous)
         )
-        .overlay {
-            Capsule(style: .continuous)
-                .strokeBorder(sentiment.sentimentColor.opacity(0.35), lineWidth: 0.7)
-        }
-        .foregroundStyle(sentiment.sentimentColor)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -152,8 +130,7 @@ private extension OverallSentimentSectionView {
     var overall: Sentiment? {
         guard !responses.isEmpty else { return nil }
 
-        let map = Dictionary(grouping: responses, by: \.sentiment)
-            .mapValues(\.count)
+        let map = sentimentMap
 
         guard let maxValue = map.values.max() else { return nil }
 
@@ -188,4 +165,6 @@ private extension OverallSentimentSectionView {
             Response(id: UUID().uuidString, text: Response.sampleResponses[4], score: -0.4)
         ]
     )
+    .padding()
+    .screenBackground()
 }

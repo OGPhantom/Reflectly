@@ -67,12 +67,12 @@ private struct ReportView: View {
     let date: Date
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 24) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Sentiment Report")
-                    .font(.system(size: 28, weight: .bold))
+                    .font(.largeTitle.weight(.bold))
                 Text(date.formatted(date: .long, time: .shortened))
-                    .font(.system(size: 13))
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
 
@@ -80,13 +80,20 @@ private struct ReportView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 Text("Analyzed text")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.headline)
                 Text(text)
-                    .font(.system(size: 13))
+                    .font(.body)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            Divider()
+
+            Text("Sentiment Analyzer")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
         .padding(40)
-        .background(Color.white)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.background)
     }
 }
